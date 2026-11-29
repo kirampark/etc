@@ -39,7 +39,7 @@ function Chat() {
         {rec && (
           <div className="rounded-2xl border-2 border-[#5B4BD6] bg-white p-4">
             <b>추천 형식: {rec.formatId}</b><p className="text-sm">{rec.message}</p>
-            <a href={`/make?format=${rec.formatId}`} className="mt-3 inline-flex h-11 px-5 items-center rounded-xl bg-[#11172A] text-white font-bold">이걸로 만들기</a>
+            <a href={`/make?format=${rec.formatId}&m=${encodeURIComponent(rec.message)}`} className="mt-3 inline-flex h-11 px-5 items-center rounded-xl bg-[#11172A] text-white font-bold">이걸로 만들기</a>
           </div>
         )}
         <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="flex gap-2 sticky bottom-4">

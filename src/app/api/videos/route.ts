@@ -1,0 +1,22 @@
+import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_URL } from "@/lib/supabase";
+import { currentPack } from "@/lib/pack";
+
+const STEPS = ["transcribe", "cut", "translate", "dub", "render", "review"];
+
+// 영상 등록 + 편집 작업 큐 생성. 사용자 토큰으로 본인 확인 후 서비스 키로 기록.
+export async function POST(req: Request) {
+  const token = req.headers.get("authorization")?.replace("Bearer ", "");
+  const admin = createClient(SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+  const { data: { user } } = await admin.auth.getUser(token);
+  if (!user) return Response.json({ error: "login" }, { status: 401 });
+  const { formatId, message, script, rawPath } = await req.json();
+  const { pack } = currentPack();
+  const { data: v, error } = await admin.from("videos").insert({
+    owner_id: user.id, pack_id: pack.id, format_id: formatId, message, script, raw_path: rawPath,
+    target_lang: "ja", status: "uploaded_raw",
+  }).select("id").single();
+  if (error || !v) return Response.json({ error: error?.message }, { status: 500 });
+  await admin.from("jobs").insert(STEPS.map((step) => ({ video_id: v.id, step })));
+  return Response.json({ id: v.id });
+}
