@@ -1,0 +1,137 @@
+// ETC 편집 워커 — ffmpeg가 있는 아무 컴퓨터(토니 맥, 작은 서버)에서 실행.
+//   node worker/run.mjs        (30초마다 대기 중인 영상 처리)
+// 필요 환경변수: SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY ANTHROPIC_API_KEY ELEVENLABS_API_KEY
+import { createClient } from "@supabase/supabase-js";
+import Anthropic from "@anthropic-ai/sdk";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const sb = createClient(process.env.SUPABASE_URL || "https://jvzwjevnhebghpzspjlx.supabase.co", process.env.SUPABASE_SERVICE_ROLE_KEY);
+const ai = new Anthropic();
+const XI = process.env.ELEVENLABS_API_KEY;
+const ff = (args) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...args]);
+const dur = (f) => parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
+
+async function setJob(videoId, step, status, extra = {}) {
+  await sb.from("jobs").update({ status, ...extra, ...(status === "done" ? { finished_at: new Date().toISOString() } : {}) }).eq("video_id", videoId).eq("step", step);
+}
+function json(text) { return JSON.parse(text.slice(text.search(/[\[{]/), Math.max(text.lastIndexOf("}"), text.lastIndexOf("]")) + 1)); }
+async function ask(model, prompt, max = 4000) {
+  const r = await ai.messages.create({ model, max_tokens: max, messages: [{ role: "user", content: prompt }] });
+  return r.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+}
+
+async function transcribe(file) {
+  const fd = new FormData();
+  fd.append("file", new Blob([fs.readFileSync(file)]), "a.wav");
+  fd.append("model_id", process.env.XI_STT_MODEL || "scribe_v2");
+  fd.append("timestamps_granularity", "word");
+  const r = await fetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": XI }, body: fd });
+  if (!r.ok) throw new Error("stt " + r.status + " " + (await r.text()));
+  const j = await r.json();
+  return { lang: j.language_code, words: j.words.filter((w) => w.type === "word").map((w) => ({ t: w.text, s: w.start, e: w.end })) };
+}
+
+async function process1(video) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "etc-"));
+  const { data: fmt } = await sb.from("formats").select("spec").eq("id", video.format_id).single();
+  const rules = fmt?.spec?.editRules ?? { speed: 1.05, cropHideHands: true };
+  const raw = path.join(dir, "raw.mp4");
+  const dl = await sb.storage.from("raw").download(video.raw_path);
+  fs.writeFileSync(raw, Buffer.from(await dl.data.arrayBuffer()));
+  ff(["-i", raw, "-ac", "1", "-ar", "16000", path.join(dir, "a.wav")]);
+
+  // 1. 받아쓰기
+  await setJob(video.id, "transcribe", "running");
+  const tr = await transcribe(path.join(dir, "a.wav"));
+  await setJob(video.id, "transcribe", "done", { log: { words: tr.words.length, lang: tr.lang } });
+
+  // 2. 자를 곳 (더듬음·반복·긴 멈춤) — Haiku
+  await setJob(video.id, "cut", "running");
+  const wordsTxt = tr.words.map((w, i) => `${i}|${w.s.toFixed(2)}-${w.e.toFixed(2)}|${w.t}`).join("\n");
+  const seg = json(await ask("claude-haiku-5-5",
+    `아래는 셀프 촬영 영상의 단어별 타임스탬프다. 말을 더듬거나, 같은 말을 다시 한 부분(앞의 실패한 시도), 0.6초 넘는 멈춤을 빼고 ` +
+    `남길 구간만 문장 단위로 나눠 JSON 배열로: [{"s":시작초,"e":끝초,"text":"그 구간 원문"}]. 다시 찍은 곳은 마지막 시도만 남겨라.\n${wordsTxt}`));
+  await setJob(video.id, "cut", "done", { log: { segments: seg.length } });
+
+  // 3. 번역 — Sonnet (말씀 인용은 해당 언어 표준 성경으로)
+  await setJob(video.id, "translate", "running");
+  const tl = video.target_lang || "ja";
+  const trans = json(await ask("claude-sonnet-5-5",
+    `다음 문장들을 ${tl}로 자연스럽게 번역해라. 말하는 길이는 원문과 비슷하게. 성경 인용은 ${tl === "ja" ? "口語訳" : "표준"} 성경 본문을 써라. ` +
+    `원문의 뜻을 바꾸거나 순화하지 마라. JSON 문자열 배열로만.\n${JSON.stringify(seg.map((x) => x.text))}`));
+  await setJob(video.id, "translate", "done");
+
+  // 4. 내 목소리로 더빙 — 원본 음성으로 즉석 복제 후 문장별 합성, 원래 길이에 맞춤
+  await setJob(video.id, "dub", "running");
+  const sample = path.join(dir, "sample.mp3");
+  ff(["-i", raw, "-t", "90", "-vn", "-ac", "1", sample]);
+  const vf = new FormData();
+  vf.append("name", `etc-${video.owner_id}`); vf.append("files", new Blob([fs.readFileSync(sample)]), "s.mp3");
+  const vr = await fetch("https://api.elevenlabs.io/v1/voices/add", { method: "POST", headers: { "xi-api-key": XI }, body: vf });
+  if (!vr.ok) throw new Error("clone " + vr.status);
+  const { voice_id } = await vr.json();
+  const parts = [];
+  for (let i = 0; i < seg.length; i++) {
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice_id}?output_format=mp3_44100_128`, {
+      method: "POST", headers: { "xi-api-key": XI, "content-type": "application/json" },
+      body: JSON.stringify({ text: trans[i], model_id: "eleven_multilingual_v2" }) });
+    if (!r.ok) throw new Error("tts " + r.status);
+    const p = path.join(dir, `d${i}.mp3`); fs.writeFileSync(p, Buffer.from(await r.arrayBuffer()));
+    const target = (seg[i].e - seg[i].s) / rules.speed;
+    const ratio = Math.min(1.35, Math.max(0.8, dur(p) / target));
+    const fit = path.join(dir, `f${i}.wav`);
+    ff(["-i", p, "-af", `atempo=${ratio.toFixed(3)},apad=whole_dur=${target.toFixed(3)}`, "-t", target.toFixed(3), "-ar", "44100", "-ac", "1", fit]);
+    parts.push(fit);
+  }
+  await fetch(`https://api.elevenlabs.io/v1/voices/${voice_id}`, { method: "DELETE", headers: { "xi-api-key": XI } });
+  await setJob(video.id, "dub", "done");
+
+  // 5. 렌더 — 구간 잘라 붙이기, 배속, 손 가리는 확대, 일본어 자막
+  await setJob(video.id, "render", "running");
+  const crop = rules.cropHideHands ? "crop=iw*0.72:ih*0.72:(iw-iw*0.72)/2:0," : "";
+  const clips = seg.map((s, i) => {
+    const c = path.join(dir, `c${i}.mp4`);
+    ff(["-ss", String(s.s), "-to", String(s.e), "-i", raw, "-i", parts[i], "-map", "0:v", "-map", "1:a",
+      "-vf", `setpts=PTS/${rules.speed},${crop}scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30`,
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-shortest", c]);
+    return c;
+  });
+  fs.writeFileSync(path.join(dir, "list.txt"), clips.map((c) => `file '${c}'`).join("\n"));
+  const joined = path.join(dir, "joined.mp4");
+  ff(["-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"), "-c", "copy", joined]);
+  let t = 0; const srt = seg.map((s, i) => { const d = (s.e - s.s) / rules.speed; const a = t; t += d;
+    const f = (x) => new Date(x * 1000).toISOString().slice(11, 23).replace(".", ",");
+    return `${i + 1}\n${f(a)} --> ${f(t)}\n${trans[i]}\n`; }).join("\n");
+  fs.writeFileSync(path.join(dir, "s.srt"), srt);
+  const out = path.join(dir, "out.mp4");
+  ff(["-i", joined, "-vf", `subtitles=${path.join(dir, "s.srt")}:force_style='FontName=Noto Sans CJK JP,FontSize=13,Outline=2,MarginV=60'`,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "copy", out]);
+  const outPath = `${video.owner_id}/${video.id}.mp4`;
+  await sb.storage.from("out").upload(outPath, fs.readFileSync(out), { contentType: "video/mp4", upsert: true });
+  await setJob(video.id, "render", "done");
+
+  // 6. 말씀 검수 — Sonnet
+  await setJob(video.id, "review", "running");
+  const notes = json(await ask("claude-sonnet-5-5",
+    `다음 기독교 쇼츠 자막을 검수해라: 성경 인용이 실제 본문과 맞는지, 이단·신비주의 표현, 다른 종교 비하가 있는지. ` +
+    `JSON: {"ok":true/false,"issues":[{"text":"","why":""}]}\n${JSON.stringify(trans)}`));
+  await setJob(video.id, "review", "done", { log: notes });
+  await sb.from("videos").update({ status: notes.ok ? "ready" : "review", output_path: outPath, review_notes: notes }).eq("id", video.id);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+async function loop() {
+  const { data: vids } = await sb.from("videos").select("*").eq("status", "uploaded_raw").order("created_at").limit(1);
+  for (const v of vids ?? []) {
+    await sb.from("videos").update({ status: "processing" }).eq("id", v.id);
+    try { await process1(v); } catch (e) {
+      console.error(v.id, e);
+      await sb.from("videos").update({ status: "failed" }).eq("id", v.id);
+      await sb.from("jobs").update({ status: "failed", log: { error: String(e) } }).eq("video_id", v.id).neq("status", "done");
+    }
+  }
+}
+for (;;) { await loop(); await new Promise((r) => setTimeout(r, 30000)); }
