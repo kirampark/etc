@@ -1,69 +1,28 @@
-import Image from "next/image";
+import Link from "next/link";
+import { currentPack } from "@/lib/pack";
 
 export default function Home() {
+  const { pack, formats } = currentPack();
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <main className="min-h-screen bg-[#F3F5FA] text-[#11172A] relative overflow-hidden">
+      <span aria-hidden className="absolute -left-40 -top-48 w-[760px] h-[560px] rounded-full bg-[#B9C8FF] blur-[90px] opacity-75" />
+      <span aria-hidden className="absolute -right-40 -top-20 w-[700px] h-[560px] rounded-full bg-[#C8F1E4] blur-[90px] opacity-80" />
+      <div className="relative max-w-3xl mx-auto px-6 py-20 flex flex-col gap-8">
+        <p className="text-sm font-bold text-[#5B4BD6]">누구나 온라인 선교사가 될 수 있어요</p>
+        <h1 className="text-4xl sm:text-5xl font-bold leading-tight font-serif">{pack.brand.tagline.ko}</h1>
+        <p className="text-lg text-[#3A425C]">내 나라 말로 찍으면, AI가 다른 나라 말로 바꿔 그 나라 사람들에게 전해요.</p>
+        <form action="/start" className="rounded-3xl bg-white/60 backdrop-blur-xl border border-white p-5 flex flex-col gap-3 shadow-lg">
+          <label className="font-bold" htmlFor="m">{pack.coach.openingQuestion.ko}</label>
+          <input id="m" name="m" placeholder="예: 힘들 때 붙잡았던 말씀" className="h-12 rounded-xl border border-[#D7DCEA] px-4 bg-white" />
+          <button className="h-12 rounded-xl bg-[#11172A] text-white font-bold">무료로 시작하기</button>
+        </form>
+        <ul className="grid sm:grid-cols-2 gap-3">
+          {formats.map((f) => (
+            <li key={f.id} className="rounded-2xl bg-white/70 p-4"><b>{f.name.ko}</b><p className="text-sm text-[#3A425C]">{f.summary.ko}</p></li>
+          ))}
+        </ul>
+        <Link href="/start" className="text-sm underline text-[#3A425C]">바로 대화 시작하기</Link>
+      </div>
+    </main>
   );
 }
