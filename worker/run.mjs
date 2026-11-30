@@ -7,11 +7,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+// .env 파일이 있으면 읽기 (윈도우에서 쉽게 실행)
+try { for (const l of fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".env"), "utf8").split(/\r?\n/)) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/); if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, ""); } } catch {}
 
 const sb = createClient(process.env.SUPABASE_URL || "https://jvzwjevnhebghpzspjlx.supabase.co", process.env.SUPABASE_SERVICE_ROLE_KEY);
 const ai = new Anthropic();
 const XI = process.env.ELEVENLABS_API_KEY;
-const ff = (args) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...args]);
+const ff = (args, cwd) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...args], cwd ? { cwd } : {});
 const dur = (f) => parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
 
 async function setJob(videoId, step, status, extra = {}) {
@@ -103,16 +106,17 @@ async function process1(video) {
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-shortest", c]);
     return c;
   });
-  fs.writeFileSync(path.join(dir, "list.txt"), clips.map((c) => `file '${c}'`).join("\n"));
+  fs.writeFileSync(path.join(dir, "list.txt"), clips.map((c) => `file '${path.basename(c)}'`).join("\n"));
   const joined = path.join(dir, "joined.mp4");
-  ff(["-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"), "-c", "copy", joined]);
+  ff(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "joined.mp4"], dir);
   let t = 0; const srt = seg.map((s, i) => { const d = (s.e - s.s) / rules.speed; const a = t; t += d;
     const f = (x) => new Date(x * 1000).toISOString().slice(11, 23).replace(".", ",");
     return `${i + 1}\n${f(a)} --> ${f(t)}\n${trans[i]}\n`; }).join("\n");
   fs.writeFileSync(path.join(dir, "s.srt"), srt);
   const out = path.join(dir, "out.mp4");
-  ff(["-i", joined, "-vf", `subtitles=${path.join(dir, "s.srt")}:force_style='FontName=Noto Sans CJK JP,FontSize=13,Outline=2,MarginV=60'`,
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "copy", out]);
+  const font = process.platform === "win32" ? "Yu Gothic UI" : process.platform === "darwin" ? "Hiragino Sans" : "Noto Sans CJK JP";
+  ff(["-i", "joined.mp4", "-vf", `subtitles=s.srt:force_style='FontName=${font},FontSize=13,Bold=1,Outline=2,MarginV=60'`,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "copy", "out.mp4"], dir);
   const outPath = `${video.owner_id}/${video.id}.mp4`;
   await sb.storage.from("out").upload(outPath, fs.readFileSync(out), { contentType: "video/mp4", upsert: true });
   await setJob(video.id, "render", "done");
@@ -138,4 +142,5 @@ async function loop() {
     }
   }
 }
-for (;;) { await loop(); await new Promise((r) => setTimeout(r, 30000)); }
+console.log("ETC 워커 시작 — 30초마다 새 영상을 확인해요");
+for (;;) { try { await loop(); } catch (e) { console.error(e); } await new Promise((r) => setTimeout(r, 30000)); }
