@@ -15,13 +15,14 @@ const PLACES: { id: string; name: string; lat: number; lon: number; open: boolea
   { id: "th", name: "태국", lat: 13.7, lon: 100.5, open: false },
   { id: "id", name: "인도네시아", lat: -6.2, lon: 106.8, open: false },
   { id: "in", name: "인도", lat: 19.1, lon: 72.9, open: false },
-  { id: "fr", name: "프랑스", lat: 48.9, lon: 2.3, open: false },
-  { id: "us", name: "미국", lat: 40.7, lon: -74, open: false },
-  { id: "br", name: "브라질", lat: -23.5, lon: -46.6, open: false },
+  { id: "ph", name: "필리핀", lat: 14.6, lon: 121, open: false },
+  { id: "vn", name: "베트남", lat: 21, lon: 105.8, open: false },
+  { id: "mn", name: "몽골", lat: 47.9, lon: 106.9, open: false },
 ];
 const SEOUL = { lat: 37.6, lon: 127 };
-const X = (lon: number) => ((lon + 180) / 360) * 1000;
-const Y = (lat: number) => ((75 - lat) / 135) * 420;
+// 아시아 중심으로 잘라서 보여줌 (경도 60~160, 위도 -15~58)
+const X = (lon: number) => ((lon - 60) / 100) * 1000;
+const Y = (lat: number) => ((58 - lat) / 73) * 420;
 
 function ago(iso: string) {
   const m = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -86,18 +87,18 @@ export default function Together() {
             <div className="relative rounded-[18px] bg-[#141A30] overflow-hidden">
               <svg viewBox="0 0 1000 420" className="w-full h-auto block" role="img" aria-label={`세계 지도: 일본에 빛 ${d?.lights.jp ?? 0}개`}>
                 <defs><radialGradient id="gl"><stop offset="0" stopColor="#FFE9B0" /><stop offset=".5" stopColor="#F5D47A" stopOpacity=".7" /><stop offset="1" stopColor="#F5D47A" stopOpacity="0" /></radialGradient>
-                  <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#2A3355" /></pattern></defs>
+                  <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#2A3355" /></pattern></defs>
                 <rect width="1000" height="420" fill="url(#dots)" />
                 {PLACES.filter((p) => p.open && (d?.lights[p.id] ?? 0) > 0).map((p) => (
                   <path key={"arc" + p.id} d={`M${X(SEOUL.lon)},${Y(SEOUL.lat)} Q${(X(SEOUL.lon) + X(p.lon)) / 2},${Math.min(Y(SEOUL.lat), Y(p.lat)) - 40} ${X(p.lon)},${Y(p.lat)}`} fill="none" stroke="#F5D47A" strokeOpacity=".5" strokeWidth="1.5" strokeDasharray="4 5" />))}
-                <circle cx={X(SEOUL.lon)} cy={Y(SEOUL.lat)} r="4" fill="#B8BFD6" />
+                <circle cx={X(SEOUL.lon)} cy={Y(SEOUL.lat)} r="6" fill="#B8BFD6" /><text x={X(SEOUL.lon) - 52} y={Y(SEOUL.lat) - 12} fontSize="19" fill="#B8BFD6">서울</text>
                 {PLACES.map((p) => {
                   const n = d?.lights[p.id] ?? 0, on = p.open && n > 0, r = on ? Math.min(26, 10 + n * 2) : 5;
                   return (
                     <g key={p.id} onClick={() => setPick(p.id)} className="cursor-pointer" role="button" aria-label={`${p.name}${p.open ? ` 빛 ${n}개` : " 곧 열려요"}`}>
-                      {on && <circle cx={X(p.lon)} cy={Y(p.lat)} r={r * 2} fill="url(#gl)" className="halo" style={{ transformOrigin: `${X(p.lon)}px ${Y(p.lat)}px` }} />}
+                      {on && <><circle cx={X(p.lon)} cy={Y(p.lat)} r={r * 1.6} fill="url(#gl)" /><circle cx={X(p.lon)} cy={Y(p.lat)} r={r} fill="none" stroke="#F5D47A" strokeOpacity=".6" className="halo" style={{ transformOrigin: `${X(p.lon)}px ${Y(p.lat)}px` }} /></>}
                       <circle cx={X(p.lon)} cy={Y(p.lat)} r={on ? 6 : 4} fill={on ? "#FFE9B0" : "#3A4466"} stroke={pick === p.id ? "#fff" : "none"} strokeWidth="2" />
-                      <text x={X(p.lon) + 10} y={Y(p.lat) + 4} fontSize="14" fill={on ? "#F5D47A" : "#6B7699"}>{p.name}{on ? ` ${n}` : ""}</text>
+                      <text x={X(p.lon) + 14} y={Y(p.lat) + 7} fontSize={on ? 24 : 19} fontWeight={on ? 700 : 400} fill={on ? "#F5D47A" : "#7783A8"}>{p.name}{on ? ` ${n}` : ""}</text>
                     </g>);
                 })}
               </svg>
