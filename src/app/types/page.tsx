@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Shell, Head, Btn } from "@/components/Flow";
 import { currentPack } from "@/lib/pack";
 import { getFlow, setFlow } from "@/lib/flow";
+import { track } from "@/lib/track";
 
 const SOON = [["함께 기도해요", "보는 사람을 위한 짧은 기도"], ["찬양", "한 소절과 그 고백의 의미"], ["AI 애니메이션 말씀 이야기", "성경 장면을 짧은 애니메이션으로"]];
 const TINT = ["#E4D9FF", "#C8F1E4", "#FFE3B8", "#B9C8FF"];
@@ -12,7 +13,7 @@ export default function Types() {
   const { formats } = currentPack();
   const router = useRouter();
   const [sel, setSel] = useState<string>(formats[0].id);
-  useEffect(() => { const f = getFlow(); if (f.formatId || f.rec?.formatId) setSel((f.formatId || f.rec?.formatId)!); }, []);
+  useEffect(() => { track("types_view"); const f = getFlow(); if (f.formatId || f.rec?.formatId) setSel((f.formatId || f.rec?.formatId)!); }, []);
   return (
     <Shell step={1}>
       <Head kicker="2단계" title="어떤 영상으로 만들까요?" sub="유튜브에서 반응이 검증된 유형들이에요" />
@@ -39,7 +40,7 @@ export default function Types() {
         ))}
       </div>
       <div className="sticky bottom-4 flex justify-end">
-        <Btn onClick={() => { setFlow({ formatId: sel, script: undefined }); router.push("/make"); }} className="shadow-xl">이 유형으로 대본 만들기 →</Btn>
+        <Btn onClick={() => { track("type_pick", { format: sel }); setFlow({ formatId: sel, script: undefined }); router.push("/make"); }} className="shadow-xl">이 유형으로 대본 만들기 →</Btn>
       </div>
     </Shell>
   );

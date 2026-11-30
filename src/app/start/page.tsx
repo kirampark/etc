@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Shell, Orb, Btn, Dots } from "@/components/Flow";
 import { currentPack } from "@/lib/pack";
 import { setFlow, type Rec } from "@/lib/flow";
+import { track } from "@/lib/track";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -26,12 +27,13 @@ function Chat() {
     if (!text.trim() || busy) return;
     const next = [...base, { role: "user" as const, content: text.trim() }];
     setMsgs(next); setInput(""); setBusy(true); setErr(false);
+    track(base.length ? "chat_message" : "chat_start", { turn: next.filter((m) => m.role === "user").length });
     try {
       const r = await fetch("/api/coach", { method: "POST", body: JSON.stringify({ messages: next }) });
       if (!r.ok) throw new Error();
       const j = await r.json();
       setMsgs([...next, { role: "assistant", content: j.reply }]);
-      if (j.recommendation) setRec(j.recommendation);
+      if (j.recommendation) { setRec(j.recommendation); track("rec_shown", { format: j.recommendation.formatId }); }
     } catch { setErr(true); setMsgs(base); setInput(text); }
     finally { setBusy(false); inputRef.current?.focus(); }
   }
@@ -41,6 +43,7 @@ function Chat() {
   function startWith() {
     if (!rec) return;
     setFlow({ rec, formatId: rec.formatId, message: rec.message, script: undefined });
+    track("rec_accept", { format: rec.formatId });
     router.push("/make");
   }
 

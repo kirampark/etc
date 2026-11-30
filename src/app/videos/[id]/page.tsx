@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { Shell, Orb, Btn } from "@/components/Flow";
 import { supabaseBrowser } from "@/lib/supabase";
+import { track } from "@/lib/track";
 
 const LABEL: Record<string, string> = { transcribe: "말 받아쓰기", cut: "더듬은 곳 자르기", translate: "일본어로 옮기기", dub: "내 목소리로 더빙", render: "자막·화면 다듬기", review: "말씀 인용 확인" };
 type Job = { step: string; status: string };
@@ -73,6 +74,7 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
 
 function Result({ v, url }: { v: Video; url: string }) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => { track("video_ready_view"); }, []);
   const issues = v.review_notes?.issues ?? [];
   const title = v.script?.title || v.message || "";
   return (
@@ -80,7 +82,7 @@ function Result({ v, url }: { v: Video; url: string }) {
       <div className="grid lg:grid-cols-[minmax(0,380px)_1fr] gap-5 items-start">
         <div className="flex flex-col gap-3 items-center">
           <video src={url} controls playsInline className="w-full max-w-[360px] aspect-[9/16] rounded-[26px] bg-black shadow-2xl pop" />
-          <a href={`${url}&download=etc.mp4`} className="text-sm underline underline-offset-4">영상 내려받기</a>
+          <a href={`${url}&download=etc.mp4`} onClick={() => track("download_click")} className="text-sm underline underline-offset-4">영상 내려받기</a>
         </div>
         <div className="flex flex-col gap-4">
           <section className="rounded-[26px] bg-[#11172A] text-white p-6 relative overflow-hidden pop">
@@ -100,7 +102,7 @@ function Result({ v, url }: { v: Video; url: string }) {
               <li><a href="https://studio.youtube.com" target="_blank" rel="noreferrer" className="underline underline-offset-4">YouTube Studio</a>에서 「만들기 → 동영상 업로드」</li>
               <li>제목에 아래 문구를 붙여 넣고, 「아동용 아님」을 골라 공개해요</li>
             </ol>
-            {title && <div className="flex gap-2 items-center bg-white/80 rounded-[14px] p-3"><span className="flex-1 text-sm">{title}</span><Btn primary={false} className="h-9 text-sm" onClick={() => { navigator.clipboard.writeText(title); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "복사됨" : "복사"}</Btn></div>}
+            {title && <div className="flex gap-2 items-center bg-white/80 rounded-[14px] p-3"><span className="flex-1 text-sm">{title}</span><Btn primary={false} className="h-9 text-sm" onClick={() => { navigator.clipboard.writeText(title); track("title_copy"); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "복사됨" : "복사"}</Btn></div>}
             <div className="flex items-center gap-2 text-sm text-[#5A6378] bg-white/50 rounded-[14px] p-3"><Orb size={16} />AI가 대신 올려 주는 기능은 유튜브 승인을 받는 대로 열려요.</div>
           </section>
           <div className="flex gap-2 flex-wrap"><Link href="/start"><Btn>다음 영상 만들기</Btn></Link><Link href="/me"><Btn primary={false}>내 영상</Btn></Link></div>

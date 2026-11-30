@@ -1,13 +1,16 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { track } from "@/lib/track";
 
 const CHIPS = ["힘들 때 만난 예수님 이야기", "좋아하는 성경 구절 소개", "같이 기도하자고 말하고 싶어요", "감동받은 영상을 소개하고 싶어요"];
 
 export default function HeroInput() {
   const [draft, setDraft] = useState("");
   const r = useRouter();
-  const go = (m: string) => r.push(`/start?m=${encodeURIComponent(m)}`);
+  useEffect(() => { track("landing_view"); }, []);
+  const go = (m: string) => { track("hero_submit", { len: m.length }); r.push(`/start?m=${encodeURIComponent(m)}`); };
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (draft.trim()) go(draft); }}
       className="glass rv w-full max-w-[760px] rounded-[28px] p-[22px] text-left flex flex-col gap-3.5" style={{ animationDelay: "1.1s" }}>

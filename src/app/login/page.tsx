@@ -3,16 +3,19 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Shell, Btn, Orb } from "@/components/Flow";
 import { supabaseBrowser } from "@/lib/supabase";
+import { useEffect } from "react";
+import { track } from "@/lib/track";
 
 function Login() {
   const next = useSearchParams().get("next") || "/start";
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [err, setErr] = useState("");
+  useEffect(() => { track("login_view", { next }); }, [next]);
   async function go(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setState("sending");
     const { error } = await supabaseBrowser().auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
-    if (error) { setErr("메일을 보내지 못했어요. 주소를 확인하고 다시 해주세요."); setState("idle"); } else setState("sent");
+    if (error) { setErr("메일을 보내지 못했어요. 주소를 확인하고 다시 해주세요."); setState("idle"); } else { setState("sent"); track("login_sent"); }
   }
   return (
     <Shell>

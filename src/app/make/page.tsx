@@ -5,6 +5,7 @@ import { Shell, Head, Btn, Orb, Dots } from "@/components/Flow";
 import { currentPack } from "@/lib/pack";
 import { supabaseBrowser } from "@/lib/supabase";
 import { getFlow, setFlow, type Flow, type Script } from "@/lib/flow";
+import { track } from "@/lib/track";
 
 type Stage = "script" | "make" | "prepare";
 
@@ -26,7 +27,7 @@ export default function Make() {
       const r = await fetch("/api/script", { method: "POST", body: JSON.stringify({ formatId: f?.formatId || f?.rec?.formatId || formats[0].id, message: f?.message || f?.rec?.message || "", verse: f?.rec?.verse || "" }) });
       const j = await r.json();
       if (!j.lines) throw new Error();
-      setScript(j); setFlow({ script: j });
+      setScript(j); setFlow({ script: j }); track("script_ready", { lines: j.lines.length });
     } catch { setErr("대본을 만들지 못했어요. 다시 시도해 주세요."); }
     finally { setLoading(false); }
   }
@@ -40,7 +41,7 @@ export default function Make() {
     <Shell step={stage === "script" ? 2 : stage === "make" ? 3 : 4}>
       {stage === "script" && <ScriptStage fmtName={fmt.name.ko} script={script} loading={loading} err={err} onRetry={() => draft()} onEdit={edit}
         prayer={pack.features.prayerCountdown} onNext={() => setStage("make")} />}
-      {stage === "make" && <MakeStage onBack={() => setStage("script")} onNext={(m) => { setFlow({ mode: m, stage: "prepare" }); setStage("prepare"); }} />}
+      {stage === "make" && <MakeStage onBack={() => setStage("script")} onNext={(m) => { track("mode_pick", { mode: m }); setFlow({ mode: m, stage: "prepare" }); setStage("prepare"); }} />}
       {stage === "prepare" && <PrepareStage script={script} formatId={fmt.id} message={flow?.message || flow?.rec?.message || ""} onBack={() => { setFlow({ stage: undefined }); setStage("make"); }}
         onDone={(id) => router.push(`/videos/${id}`)} />}
     </Shell>
@@ -98,8 +99,8 @@ function Prayer({ ready, onDone }: { ready: boolean; onDone: () => void }) {
       <ul className="text-sm leading-[1.9] text-[#3A425C] bg-white/70 rounded-[14px] p-3.5 m-0 list-none">
         <li>· 지친 마음들이 쉼을 얻도록</li><li>· 이 영상을 볼 한 사람을 위해</li><li>· 제 말이 아니라 주님의 마음이 전해지도록</li></ul>
       <div className="flex gap-2 justify-center flex-wrap">
-        {!on ? <Btn disabled={!ready} onClick={() => setOn(true)}>기도 시작</Btn> : <Btn onClick={onDone}>{left > 0 ? "아멘, 촬영하기" : "촬영하러 가기"}</Btn>}
-        <Btn primary={false} disabled={!ready} onClick={onDone}>건너뛰기</Btn>
+        {!on ? <Btn disabled={!ready} onClick={() => { setOn(true); track("prayer_start"); }}>기도 시작</Btn> : <Btn onClick={onDone}>{left > 0 ? "아멘, 촬영하기" : "촬영하러 가기"}</Btn>}
+        <Btn primary={false} disabled={!ready} onClick={() => { track("prayer_skip"); onDone(); }}>건너뛰기</Btn>
       </div>
     </div>
   );
@@ -143,14 +144,14 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  function pick(f?: File | null) { if (!f) return; if (!f.type.startsWith("video/")) { setErr("영상 파일만 올릴 수 있어요."); return; } setErr(""); setFile(f); setUrl(URL.createObjectURL(f)); }
+  function pick(f?: File | null) { if (!f) return; if (!f.type.startsWith("video/")) { setErr("영상 파일만 올릴 수 있어요."); return; } setErr(""); setFile(f); setUrl(URL.createObjectURL(f)); track("file_pick", { mb: Math.round(f.size / 1e6) }); }
 
   async function go() {
     if (!file) return;
     const sb = supabaseBrowser();
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { router.push(`/login?next=${encodeURIComponent("/make")}`); return; }
-    setPhase("upload"); setErr("");
+    setPhase("upload"); setErr(""); track("upload_start", { dub });
     const path = `${session.user.id}/${Date.now()}.${(file.name.split(".").pop() || "mp4").toLowerCase()}`;
     try {
       const s = await sb.storage.from("raw").createSignedUploadUrl(path);
@@ -171,9 +172,9 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
       if (j.error === "no_credits") { setPhase("idle"); setErr("무료 영상을 모두 사용했어요. 구독은 곧 열려요."); return; }
       if (j.error === "daily_limit") { setPhase("idle"); setErr("하루에 5편까지 만들 수 있어요. 내일 다시 올려 주세요."); return; }
       if (!j.id) throw new Error(j.error);
-      setFlow({ script: undefined, rec: undefined, stage: undefined });
+      setFlow({ script: undefined, rec: undefined, stage: undefined }); track("upload_done", { dub });
       onDone(j.id);
-    } catch { setPhase("idle"); setErr("올리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."); }
+    } catch { track("upload_fail"); setPhase("idle"); setErr("올리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."); }
   }
 
   return (
