@@ -46,7 +46,7 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
     if (!waiting) { setAsleep(false); return; }
     supabaseBrowser().from("worker_status").select("seen_at").order("seen_at", { ascending: false }).limit(1).then(({ data }) => {
       const t = data?.[0]?.seen_at ? new Date(data[0].seen_at).getTime() : 0;
-      setAsleep(Date.now() - t > 3 * 60 * 1000);
+      setAsleep(t > 0 && Date.now() - t > 3 * 60 * 1000); // 신호 기록이 아예 없으면(구버전 워커) 표시 안 함
     });
   }, [waiting]);
   return (
