@@ -12,6 +12,12 @@ export async function POST(req: Request) {
   if (!user) return Response.json({ error: "login" }, { status: 401 });
   const { formatId, message, script, rawPath, dub = true } = await req.json();
   const { pack } = currentPack();
+  // 무료 크레딧 차감 (없으면 거절) — 남이 마구 올려서 비용이 새는 것 방지
+  const { data: prof } = await admin.from("profiles").select("credits").eq("id", user.id).single();
+  if (!prof || prof.credits <= 0) return Response.json({ error: "no_credits" }, { status: 402 });
+  const { count } = await admin.from("videos").select("id", { count: "exact", head: true }).eq("owner_id", user.id).gte("created_at", new Date(Date.now() - 864e5).toISOString());
+  if ((count ?? 0) >= 5) return Response.json({ error: "daily_limit" }, { status: 429 });
+  await admin.from("profiles").update({ credits: prof.credits - 1 }).eq("id", user.id);
   const { data: v, error } = await admin.from("videos").insert({
     owner_id: user.id, pack_id: pack.id, format_id: formatId, message, script, raw_path: rawPath,
     target_lang: "ja", dub, status: "uploaded_raw",

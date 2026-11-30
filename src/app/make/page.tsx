@@ -168,6 +168,8 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
       const r = await fetch("/api/videos", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ formatId, message, script, rawPath: path, dub }) });
       const j = await r.json();
+      if (j.error === "no_credits") { setPhase("idle"); setErr("무료 영상을 모두 사용했어요. 구독은 곧 열려요."); return; }
+      if (j.error === "daily_limit") { setPhase("idle"); setErr("하루에 5편까지 만들 수 있어요. 내일 다시 올려 주세요."); return; }
       if (!j.id) throw new Error(j.error);
       setFlow({ script: undefined, rec: undefined, stage: undefined });
       onDone(j.id);
