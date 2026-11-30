@@ -9,11 +9,12 @@ export async function GET(req: Request) {
   await connection();
   const db = admin();
   const me = await userFrom(req);
-  const [{ data: vids }, { count: users }, { data: posts }] = await Promise.all([
+  const [{ data: vids }, { count: users }, { data: posts, error: pErr }] = await Promise.all([
     db.from("videos").select("target_lang, owner_id, profiles!inner(visibility)").in("status", ["ready", "review", "published"]),
     db.from("profiles").select("id", { count: "exact", head: true }),
-    db.from("posts").select("id, author_id, kind, body, country, pray_count, created_at, profiles!inner(visibility, display_name)").eq("hidden", false).order("created_at", { ascending: false }).limit(40),
+    db.from("posts").select("id, author_id, kind, body, country, pray_count, created_at, profiles!posts_author_id_fkey(visibility, display_name)").eq("hidden", false).order("created_at", { ascending: false }).limit(40),
   ]);
+  if (pErr) console.error("together posts", pErr);
   const lights: Record<string, number> = {};
   for (const v of (vids ?? []) as unknown as { target_lang: string | null; profiles: { visibility: string } }[]) {
     if (v.profiles?.visibility === "private") continue;

@@ -1,5 +1,9 @@
 -- 함께하기(S8) + 유튜브 문구(S6)
-alter table profiles add column if not exists visibility text not null default 'anon' check (visibility in ('public','anon','private'));
+-- profiles.visibility는 0001에 이미 있음 → 값 체계를 public/anon/private로 바꿈
+alter table profiles drop constraint if exists profiles_visibility_check;
+update profiles set visibility = 'anon' where visibility in ('anonymous','public');
+alter table profiles alter column visibility set default 'anon';
+alter table profiles add constraint profiles_visibility_check check (visibility in ('public','anon','private'));
 alter table profiles add column if not exists display_name text;
 alter table videos add column if not exists meta jsonb;      -- 유튜브 제목·설명·태그·첫 댓글
 alter table videos add column if not exists subs jsonb;      -- 최종 자막 (원문/번역)
