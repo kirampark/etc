@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL } from "@/lib/supabase";
-const ALLOWED = new Set(["landing_view", "hero_submit", "chat_start", "chat_message", "rec_shown", "rec_accept", "types_view", "type_pick", "script_ready", "script_edit", "prayer_start", "prayer_skip", "mode_pick", "prepare_view", "file_pick", "upload_start", "upload_done", "upload_fail", "login_view", "login_sent", "video_ready_view", "download_click", "title_copy", "shrink_start", "plan_view", "plan_waitlist", "contact", "together_view", "post_create", "post_pray"]);
+const ALLOWED = new Set(["landing_view", "hero_submit", "chat_start", "chat_message", "rec_shown", "rec_accept", "types_view", "type_pick", "script_ready", "script_edit", "prayer_start", "prayer_skip", "mode_pick", "prepare_view", "file_pick", "upload_start", "upload_done", "upload_fail", "login_view", "login_sent", "video_ready_view", "download_click", "title_copy", "shrink_start", "plan_view", "plan_waitlist", "contact", "together_view", "post_create", "post_pray", "login_google", "login_fail"]);
 export async function POST(req: Request) {
   try {
     const { name, props, aid } = await req.json();
