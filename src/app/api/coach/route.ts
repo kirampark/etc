@@ -6,6 +6,7 @@ export async function POST(req: Request) {
   const { messages, locale = "ko" } = await req.json();
   const { pack, formats } = currentPack();
   const client = new Anthropic();
+  const userTurns = messages.filter((m: { role: string }) => m.role === "user").length;
   const formatList = formats.map((f) => `- ${f.id}: ${f.name[locale as "ko"]} — ${f.summary[locale as "ko"]} (${f.durationSec[0]}~${f.durationSec[1]}초)`).join("\n");
   const res = await client.messages.create({
     model: "claude-haiku-5-5",
@@ -13,9 +14,9 @@ export async function POST(req: Request) {
     system:
       `${pack.coach.systemPrompt}\n사용 언어: ${locale}. 한 번에 질문은 하나만, 2~3문장으로 짧고 따뜻하게. 번호 목록 쓰지 말 것.\n` +
       `사용자가 말하지 않은 사실을 지어내지 말 것.\n가능한 영상 형식:\n${formatList}\n` +
-      `사용자의 메시지·관련 말씀·상황이 충분히 모이면(보통 2~3번 주고받은 뒤), 답변 맨 끝에 한 줄로 정확히 다음 형식을 붙여라:\n` +
+      `메시지·말씀·상황 중 두 가지가 나오면 더 캐묻지 말고 바로 추천해라. 답변 맨 끝에 한 줄로 정확히 다음 형식을 붙여라:\n` +
       `RECOMMEND:{"formatId":"형식id","title":"영상 제목 한 줄","verse":"관련 성경 장절 또는 빈 문자열","durationSec":45,"outline":["흐름1","흐름2","흐름3"],"message":"사용자가 전하려는 메시지 한 문장 요약"}`,
-    messages,
+    messages: userTurns >= 2 ? [...messages.slice(0, -1), { role: "user", content: messages[messages.length - 1].content + "\n\n(시스템: 이번 답변에서 반드시 짧게 정리하고 RECOMMEND 줄을 붙여라)" }] : messages,
   });
   const text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("");
   const i = text.indexOf("RECOMMEND:");
