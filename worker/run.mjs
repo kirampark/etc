@@ -137,7 +137,7 @@ async function process1(video) {
     `문제가 아닌 것(정확함, 괜찮음, 선택적 제안)은 절대 넣지 마라. 각 이유는 한국어 한 문장. 없으면 빈 배열. ` +
     `JSON: {"ok":true/false,"issues":[{"text":"자막 원문","why":"한 문장"}]}\n${JSON.stringify(trans)}`));
   await setJob(video.id, "review", "done", { log: notes });
-  await sb.from("videos").update({ status: notes.ok ? "ready" : "review", output_path: outPath, review_notes: notes }).eq("id", video.id);
+  await sb.from("videos").update({ status: notes.ok ? "ready" : "review", output_path: outPath, review_notes: notes, subs: { src: seg.map((x) => x.text), ja: trans } }).eq("id", video.id);
   fs.rmSync(dir, { recursive: true, force: true });
   // 원본은 다 쓰면 지움 (저장 공간 아끼기)
   await sb.storage.from("raw").remove([video.raw_path]).catch(() => {});

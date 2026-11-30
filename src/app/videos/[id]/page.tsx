@@ -34,7 +34,7 @@ function View() {
 
   if (missing) return <Shell><div className="glass rounded-[26px] p-8 text-center flex flex-col gap-3 items-center"><b className="text-lg">영상을 찾을 수 없어요</b><span className="text-sm text-[#3A425C]">로그인한 계정의 영상만 볼 수 있어요.</span><Link href="/login" className="underline">로그인</Link></div></Shell>;
   const done = v && ["ready", "review", "published"].includes(v.status) && url;
-  return done ? <Result v={v!} url={url} /> : <Making jobs={jobs.filter((j) => !(v?.dub === false && j.step === "dub"))} failed={v?.status === "failed"} />;
+  return done ? <Result id={id} v={v!} url={url} /> : <Making jobs={jobs.filter((j) => !(v?.dub === false && j.step === "dub"))} failed={v?.status === "failed"} />;
 }
 
 function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
@@ -81,8 +81,7 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
   );
 }
 
-function Result({ v, url }: { v: Video; url: string }) {
-  const [copied, setCopied] = useState(false);
+function Result({ id, v, url }: { id: string; v: Video; url: string }) {
   useEffect(() => { track("video_ready_view"); }, []);
   const issues = v.review_notes?.issues ?? [];
   const title = v.script?.title || v.message || "";
@@ -104,20 +103,60 @@ function Result({ v, url }: { v: Video; url: string }) {
             </div>
           </section>
           {issues.length > 0 && <section role="alert" className="rounded-[22px] bg-[#FFF5E6] border border-[#F2C46A] p-4 flex flex-col gap-2 fade-up"><b className="text-sm">말씀 확인에서 살펴볼 곳이 있어요</b>{issues.map((x, i) => <span key={i} className="text-sm text-[#3A425C]">· “{x.text}” — {x.why}</span>)}</section>}
-          <section className="glass rounded-[26px] p-5 sm:p-6 flex flex-col gap-3 fade-up">
-            <b className="text-lg">유튜브에 올리기</b>
-            <ol className="m-0 pl-5 flex flex-col gap-2 text-[15px] text-[#2E3550]">
-              <li>위 영상을 내려받아요</li>
-              <li><a href="https://studio.youtube.com" target="_blank" rel="noreferrer" className="underline underline-offset-4">YouTube Studio</a>에서 「만들기 → 동영상 업로드」</li>
-              <li>제목에 아래 문구를 붙여 넣고, 「아동용 아님」을 골라 공개해요</li>
-            </ol>
-            {title && <div className="flex gap-2 items-center bg-white/80 rounded-[14px] p-3"><span className="flex-1 text-sm">{title}</span><Btn primary={false} className="h-9 text-sm" onClick={() => { navigator.clipboard.writeText(title); track("title_copy"); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "복사됨" : "복사"}</Btn></div>}
-            <div className="flex items-center gap-2 text-sm text-[#5A6378] bg-white/50 rounded-[14px] p-3"><Orb size={16} />AI가 대신 올려 주는 기능은 유튜브 승인을 받는 대로 열려요.</div>
-          </section>
-          <div className="flex gap-2 flex-wrap"><Link href="/start"><Btn>다음 영상 만들기</Btn></Link><Link href="/me"><Btn primary={false}>내 영상</Btn></Link></div>
+          <UploadKit id={id} url={url} fallbackTitle={title} />
+          <div className="flex gap-2 flex-wrap"><Link href="/start"><Btn>다음 영상 만들기</Btn></Link><Link href="/together"><Btn primary={false}>함께 기도 부탁하기</Btn></Link><Link href="/me"><Btn primary={false}>내 영상</Btn></Link></div>
         </div>
       </div>
     </Shell>
   );
 }
+type Meta = { title: string; description: string; tags: string[]; comment: string; ko?: { title?: string; description?: string; comment?: string } };
+
+function Copy({ text, label }: { text: string; label: string }) {
+  const [ok, setOk] = useState(false);
+  return <button onClick={() => { navigator.clipboard.writeText(text); track("title_copy", { what: label }); setOk(true); setTimeout(() => setOk(false), 1400); }}
+    className={`shrink-0 h-8 px-3 rounded-[10px] text-[13px] font-bold transition ${ok ? "bg-[#2F7A4F] text-white" : "bg-white border border-[#D7DCEA] hover:bg-[#F4F6FB]"}`}>{ok ? "복사됨" : "복사"}</button>;
+}
+
+function UploadKit({ id, url, fallbackTitle }: { id: string; url: string; fallbackTitle: string }) {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [state, setState] = useState<"load" | "ok" | "err">("load");
+  const load = async (again = false) => {
+    setState("load");
+    try {
+      const { data: { session } } = await supabaseBrowser().auth.getSession();
+      const r = await fetch("/api/meta", { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify({ id, again }) });
+      const j = await r.json(); if (!j.title) throw 0; setMeta(j); setState("ok");
+    } catch { setState("err"); }
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  const rows: [string, string, string | undefined][] = meta ? [["제목", meta.title, meta.ko?.title], ["설명", meta.description, meta.ko?.description], ["태그", meta.tags.join(", "), undefined], ["첫 댓글 (고정해 주세요)", meta.comment, meta.ko?.comment]] : [];
+  return (
+    <section className="glass rounded-[26px] p-5 sm:p-6 flex flex-col gap-4 fade-up">
+      <div className="flex justify-between items-center gap-3 flex-wrap"><b className="text-lg">유튜브에 올리기</b><a href={`${url}&download=etc.mp4`} onClick={() => track("download_click")} className="h-10 px-4 rounded-[12px] bg-[#11172A] !text-white text-sm font-bold flex items-center">영상 내려받기</a></div>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="누가 올릴까요">
+        <div role="radio" aria-checked="false" aria-disabled="true" className="rounded-[14px] p-3 bg-white/50 text-[#5A6378]"><b className="text-sm block">AI가 대신 올리기</b><span className="text-xs">유튜브 승인 후 열려요</span></div>
+        <div role="radio" aria-checked="true" className="rounded-[14px] p-3 bg-white outline-2 outline outline-[#5B4BD6]"><b className="text-sm block">제가 직접 올릴게요</b><span className="text-xs text-[#3A425C]">아래 문구를 복사해서</span></div>
+      </div>
+      <ol className="m-0 pl-5 flex flex-col gap-1.5 text-[15px] text-[#2E3550]">
+        <li>영상을 내려받아요</li>
+        <li>휴대폰 유튜브 앱 「＋ → 동영상 업로드」 또는 <a href="https://studio.youtube.com" target="_blank" rel="noreferrer" className="underline underline-offset-4">YouTube Studio</a></li>
+        <li>아래 문구를 붙여 넣고 「아동용 아님」을 골라 공개해요</li>
+      </ol>
+      {state === "load" && <div className="flex flex-col gap-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-14 rounded-[14px] shimmer" />)}<span className="text-xs text-[#5A6378]">일본어 제목·설명·태그를 만들고 있어요…</span></div>}
+      {state === "err" && <div className="flex flex-col gap-2 text-sm">{fallbackTitle && <div className="flex gap-2 items-center bg-white/80 rounded-[14px] p-3"><span className="flex-1">{fallbackTitle}</span><Copy text={fallbackTitle} label="title" /></div>}<button onClick={() => load()} className="self-start underline underline-offset-4">문구 다시 만들기</button></div>}
+      {state === "ok" && <div className="flex flex-col gap-2">
+        {rows.map(([k, ja, ko]) => (
+          <div key={k} className="bg-white/80 rounded-[14px] p-3 flex gap-3 items-start">
+            <div className="flex-1 min-w-0 flex flex-col gap-1"><span className="text-xs text-[#5A6378]">{k}</span>
+              <span className="text-[14px] leading-relaxed whitespace-pre-wrap break-words" lang="ja">{ja}</span>
+              {ko && <span className="text-xs text-[#5A6378] whitespace-pre-wrap">{ko}</span>}</div>
+            <Copy text={ja} label={k} />
+          </div>))}
+        <button onClick={() => load(true)} className="self-start text-sm underline underline-offset-4 text-[#3A425C]">다른 문구로 다시 만들기</button>
+      </div>}
+    </section>
+  );
+}
+
 export default function Page() { return <Suspense><View /></Suspense>; }
