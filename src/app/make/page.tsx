@@ -92,7 +92,7 @@ function Prayer({ ready, onDone }: { ready: boolean; onDone: () => void }) {
           <circle cx="100" cy="100" r="70" fill="none" stroke="#5B4BD6" strokeWidth="10" strokeLinecap="round" strokeDasharray={C}
             strokeDashoffset={C * (left / 60)} transform="rotate(-90 100 100)" style={{ transition: "stroke-dashoffset 1s linear" }} />
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center font-gloock text-[44px]" aria-live="polite">{left > 0 ? `0:${String(left).padStart(2, "0")}` : "아멘"}</span>
+        <span className="absolute inset-0 flex items-center justify-center font-gloock text-[44px]" aria-live="polite">{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "아멘"}</span>
       </div>
       <b className="font-serif-kr text-xl text-center">일본을 위해 기도해요</b>
       <ul className="text-sm leading-[1.9] text-[#3A425C] bg-white/70 rounded-[14px] p-3.5 m-0 list-none">

@@ -16,7 +16,7 @@ export async function POST(req: Request) {
       `사용자가 말하지 않은 사실을 지어내지 말 것.\n가능한 영상 형식:\n${formatList}\n` +
       `메시지·말씀·상황 중 두 가지가 나오면 더 캐묻지 말고 바로 추천해라. 답변 맨 끝에 한 줄로 정확히 다음 형식을 붙여라:\n` +
       `RECOMMEND:{"formatId":"형식id","title":"영상 제목 한 줄","verse":"관련 성경 장절 또는 빈 문자열","durationSec":45,"outline":["흐름1","흐름2","흐름3"],"message":"사용자가 전하려는 메시지 한 문장 요약"}`,
-    messages: userTurns >= 2 ? [...messages.slice(0, -1), { role: "user", content: messages[messages.length - 1].content + "\n\n(시스템: 이번 답변에서 반드시 짧게 정리하고 RECOMMEND 줄을 붙여라)" }] : messages,
+    messages: userTurns >= 2 ? [...messages.slice(0, -1), { role: "user", content: messages[messages.length - 1].content + "\n\n(시스템: 이번 답변은 1~2문장으로 공감하고 \"오른쪽 추천을 확인해 보세요\"로 끝낸 뒤 RECOMMEND 줄을 붙여라. 더 묻지 마라)" }] : messages,
   });
   const text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("");
   const i = text.indexOf("RECOMMEND:");
