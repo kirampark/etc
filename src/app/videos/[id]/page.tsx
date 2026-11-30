@@ -41,6 +41,14 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
   const n = jobs.filter((j) => j.status === "done").length, total = jobs.length || 6;
   const running = jobs.find((j) => j.status === "running");
   const waiting = jobs.length > 0 && jobs.every((j) => j.status === "queued");
+  const [asleep, setAsleep] = useState(false);
+  useEffect(() => {
+    if (!waiting) { setAsleep(false); return; }
+    supabaseBrowser().from("worker_status").select("seen_at").order("seen_at", { ascending: false }).limit(1).then(({ data }) => {
+      const t = data?.[0]?.seen_at ? new Date(data[0].seen_at).getTime() : 0;
+      setAsleep(Date.now() - t > 3 * 60 * 1000);
+    });
+  }, [waiting]);
   return (
     <Shell step={5}>
       <div className="grid lg:grid-cols-[1fr_400px] gap-5 items-start">
@@ -59,7 +67,8 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
                 </li>);
             })}
           </ol>
-          {failed && <p role="alert" className="m-0 text-sm text-[#B4232C]">잠시 후 다시 시도할게요. 계속 안 되면 영상을 다시 올려 주세요.</p>}
+          {failed && <div role="alert" className="flex flex-col gap-2 rounded-[14px] bg-[#FDECEC] p-3.5 text-sm text-[#8A1C23]"><span>영상을 다듬다가 멈췄어요. 사용한 1편은 돌려드렸어요.</span><Link href="/start" className="font-bold underline underline-offset-4">다시 만들기</Link></div>}
+          {!failed && asleep && <div className="flex items-center gap-2 rounded-[14px] bg-[#FFF5E6] p-3.5 text-sm text-[#5C4210]"><Orb size={14} />편집기가 잠시 쉬고 있어요. 다시 켜지면 순서대로 바로 시작해요.</div>}
           <span className="text-xs text-[#5A6378]">이 화면을 닫아도 계속 만들어요. 나중에 「내 영상」에서 확인할 수 있어요.</span>
         </section>
         <aside className="glass rounded-[26px] p-5 sm:p-6 flex flex-col gap-3 lg:sticky lg:top-24">

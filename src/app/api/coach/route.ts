@@ -1,9 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { currentPack } from "@/lib/pack";
+import { overLimit } from "@/lib/limit";
 
 // AI 코치: 2~4번 대화 → 영상 형식 추천(JSON). 대화는 Haiku(저렴).
 export async function POST(req: Request) {
-  const { messages, locale = "ko" } = await req.json();
+  if (await overLimit(req, "coach", 80)) return Response.json({ error: "rate" }, { status: 429 });
+  const body = await req.json();
+  const locale = body.locale || "ko";
+  const messages = (Array.isArray(body.messages) ? body.messages : []).slice(-14).map((m: { role: string; content: string }) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content ?? "").slice(0, 2000) }));
+  if (!messages.length || messages[messages.length - 1].role !== "user") return Response.json({ error: "bad" }, { status: 400 });
   const { pack, formats } = currentPack();
   const client = new Anthropic();
   const userTurns = messages.filter((m: { role: string }) => m.role === "user").length;

@@ -41,9 +41,18 @@ async function process1(video) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "etc-"));
   const { data: fmt } = await sb.from("formats").select("spec").eq("id", video.format_id).single();
   const rules = fmt?.spec?.editRules ?? { speed: 1.05, cropHideHands: true };
-  const raw = path.join(dir, "raw.mp4");
+  const ext = (video.raw_path.split(".").pop() || "mp4").toLowerCase();
+  let raw = path.join(dir, "raw." + ext);
   const dl = await sb.storage.from("raw").download(video.raw_path);
+  if (dl.error || !dl.data) throw new Error("raw download " + (dl.error?.message || ""));
   fs.writeFileSync(raw, Buffer.from(await dl.data.arrayBuffer()));
+  // 브라우저에서 줄여 올린 영상(webm 등)은 길이 정보가 없을 수 있어 먼저 mp4로 정리
+  let d0 = NaN; try { d0 = dur(raw); } catch {}
+  if (ext === "webm" || !isFinite(d0)) {
+    const fixed = path.join(dir, "raw_fixed.mp4");
+    ff(["-i", raw, "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k", fixed]);
+    raw = fixed;
+  }
   ff(["-i", raw, "-ac", "1", "-ar", "16000", path.join(dir, "a.wav")]);
 
   // 1. 받아쓰기
@@ -130,18 +139,49 @@ async function process1(video) {
   await setJob(video.id, "review", "done", { log: notes });
   await sb.from("videos").update({ status: notes.ok ? "ready" : "review", output_path: outPath, review_notes: notes }).eq("id", video.id);
   fs.rmSync(dir, { recursive: true, force: true });
+  // 원본은 다 쓰면 지움 (저장 공간 아끼기)
+  await sb.storage.from("raw").remove([video.raw_path]).catch(() => {});
+}
+
+// 사이트에 "편집기 켜져 있음"을 알리는 신호 (1분마다)
+const WID = os.hostname();
+async function beat(state) { try { await sb.from("worker_status").upsert({ id: WID, seen_at: new Date().toISOString(), state }); } catch {} }
+
+// 새 코드가 올라오면 스스로 종료 → start-windows.bat가 받아서 다시 켬
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+let lastCheck = 0;
+function hasUpdate() {
+  if (Date.now() - lastCheck < 10 * 60 * 1000) return false;
+  lastCheck = Date.now();
+  try {
+    execFileSync("git", ["fetch", "-q"], { cwd: ROOT, timeout: 60000 });
+    const a = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT }).toString().trim();
+    const b = execFileSync("git", ["rev-parse", "@{u}"], { cwd: ROOT }).toString().trim();
+    return a !== b;
+  } catch { return false; }
 }
 
 async function loop() {
   const { data: vids } = await sb.from("videos").select("*").eq("status", "uploaded_raw").order("created_at").limit(1);
   for (const v of vids ?? []) {
-    await sb.from("videos").update({ status: "processing" }).eq("id", v.id);
+    // 다른 워커와 겹치지 않게: 아직 uploaded_raw일 때만 가져감
+    const { data: got } = await sb.from("videos").update({ status: "processing" }).eq("id", v.id).eq("status", "uploaded_raw").select("id");
+    if (!got?.length) continue;
+    await beat("busy");
     try { await process1(v); } catch (e) {
       console.error(v.id, e);
       await sb.from("videos").update({ status: "failed" }).eq("id", v.id);
-      await sb.from("jobs").update({ status: "failed", log: { error: String(e) } }).eq("video_id", v.id).neq("status", "done");
+      await sb.from("jobs").update({ status: "failed", log: { error: String(e).slice(0, 500) } }).eq("video_id", v.id).neq("status", "done");
+      // 실패하면 크레딧 돌려주기
+      const { data: p } = await sb.from("profiles").select("credits").eq("id", v.owner_id).maybeSingle();
+      if (p) await sb.from("profiles").update({ credits: (p.credits ?? 0) + 1 }).eq("id", v.owner_id);
     }
   }
 }
 console.log("ETC 워커 시작 — 30초마다 새 영상을 확인해요");
-for (;;) { try { await loop(); } catch (e) { console.error(e); } await new Promise((r) => setTimeout(r, 30000)); }
+for (;;) {
+  try { await loop(); } catch (e) { console.error(e); }
+  await beat("idle");
+  if (hasUpdate()) { console.log("새 버전이 있어서 다시 시작해요"); process.exit(0); }
+  await new Promise((r) => setTimeout(r, 30000));
+}

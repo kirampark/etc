@@ -5,6 +5,7 @@ import { Shell, Head, Btn, Orb, Dots } from "@/components/Flow";
 import { currentPack } from "@/lib/pack";
 import { supabaseBrowser } from "@/lib/supabase";
 import { getFlow, setFlow, type Flow, type Script } from "@/lib/flow";
+import { shrinkVideo, canShrink, videoDuration, UPLOAD_LIMIT, MAX_SECONDS } from "@/lib/shrink";
 import { track } from "@/lib/track";
 
 type Stage = "script" | "make" | "prepare";
@@ -138,38 +139,57 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
   const [url, setUrl] = useState("");
   const [dub, setDub] = useState(true);
   const [drag, setDrag] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "upload" | "save">("idle");
+  const [phase, setPhase] = useState<"idle" | "check" | "shrink" | "upload" | "save">("idle");
   const [pct, setPct] = useState(0);
   const [err, setErr] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [credits, setCredits] = useState<number | null>(null);
+  useEffect(() => {
+    const sb = supabaseBrowser();
+    sb.auth.getSession().then(async ({ data }) => {
+      setAuthed(!!data.session);
+      if (data.session) { const { data: p } = await sb.from("profiles").select("credits").eq("id", data.session.user.id).maybeSingle(); setCredits(p?.credits ?? null); }
+    }).catch(() => setAuthed(false));
+  }, []);
 
   function pick(f?: File | null) { if (!f) return; if (!f.type.startsWith("video/")) { setErr("영상 파일만 올릴 수 있어요."); return; } setErr(""); setFile(f); setUrl(URL.createObjectURL(f)); track("file_pick", { mb: Math.round(f.size / 1e6) }); }
 
   async function go() {
     if (!file) return;
+    setPhase("check"); setErr("");
     const sb = supabaseBrowser();
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) { router.push(`/login?next=${encodeURIComponent("/make")}`); return; }
-    setPhase("upload"); setErr(""); track("upload_start", { dub });
-    const path = `${session.user.id}/${Date.now()}.${(file.name.split(".").pop() || "mp4").toLowerCase()}`;
+    if (!session) { setErr("이메일로 로그인하고 바로 이어서 올려요…"); router.push(`/login?next=${encodeURIComponent("/make")}`); return; }
+    let up: File = file;
+    const sec = await videoDuration(file).catch(() => 0);
+    if (sec > MAX_SECONDS) { setPhase("idle"); setErr("3분 이하 영상만 올릴 수 있어요. 쇼츠는 1분 30초 안팎이 좋아요."); return; }
+    if (file.size > UPLOAD_LIMIT) {
+      if (!canShrink()) { setPhase("idle"); setErr("영상이 너무 커요(48MB 넘음). 휴대폰 카메라 설정을 1080p로 바꿔 다시 찍거나, 크롬에서 올려 주세요."); return; }
+      try { setPhase("shrink"); setPct(0); track("shrink_start", { mb: Math.round(file.size / 1e6) }); up = await shrinkVideo(file, setPct); }
+      catch { setPhase("idle"); setErr("영상을 줄이지 못했어요. 크롬에서 다시 시도해 주세요."); return; }
+      if (up.size > UPLOAD_LIMIT) { setPhase("idle"); setErr("영상이 아직 너무 커요. 더 짧게 찍어 주세요."); return; }
+    }
+    setPhase("upload"); setPct(0); track("upload_start", { dub });
+    const path = `${session.user.id}/${Date.now()}.${(up.name.split(".").pop() || "mp4").toLowerCase()}`;
     try {
       const s = await sb.storage.from("raw").createSignedUploadUrl(path);
       if (s.error || !s.data) throw s.error;
       await new Promise<void>((res, rej) => {
         const x = new XMLHttpRequest();
         x.open("PUT", s.data.signedUrl);
-        x.setRequestHeader("content-type", file.type || "video/mp4");
+        x.setRequestHeader("content-type", up.type || "video/mp4");
         x.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
         x.onload = () => (x.status < 300 ? res() : rej(new Error(String(x.status))));
         x.onerror = () => rej(new Error("net"));
-        x.send(file);
+        x.send(up);
       });
       setPhase("save");
       const r = await fetch("/api/videos", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ formatId, message, script, rawPath: path, dub }) });
       const j = await r.json();
-      if (j.error === "no_credits") { setPhase("idle"); setErr("무료 영상을 모두 사용했어요. 구독은 곧 열려요."); return; }
+      if (j.error === "no_credits") { setPhase("idle"); setErr("무료 영상을 모두 사용했어요. 요금 화면에서 알림을 신청해 주세요."); return; }
       if (j.error === "daily_limit") { setPhase("idle"); setErr("하루에 5편까지 만들 수 있어요. 내일 다시 올려 주세요."); return; }
       if (!j.id) throw new Error(j.error);
       setFlow({ script: undefined, rec: undefined, stage: undefined }); track("upload_done", { dub });
@@ -184,7 +204,12 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
         <div className="flex flex-col gap-4">
           <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}
             className={`glass rounded-[26px] p-5 flex flex-col gap-3 items-center justify-center text-center min-h-[300px] transition-all ${drag ? "outline-[3px] outline-dashed outline outline-[#5B4BD6] scale-[1.01]" : ""}`}>
-            {url ? (<>
+            {authed === false ? (<>
+              <span className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center shadow"><Orb size={22} /></span>
+              <b className="text-lg">영상을 올리기 전에 로그인해 주세요</b>
+              <span className="text-sm text-[#3A425C] max-w-[340px]">만든 영상을 「내 영상」에 안전하게 보관하려고 해요. 이메일 한 번이면 돼요. 대본은 그대로 남아 있어요.</span>
+              <Btn onClick={() => router.push(`/login?next=${encodeURIComponent("/make")}`)}>이메일로 계속하기</Btn>
+            </>) : url ? (<>
               <video src={url} controls playsInline className="max-h-[420px] rounded-[18px] bg-black fade-up" />
               <button onClick={() => input.current?.click()} className="text-sm underline underline-offset-4">다른 영상 고르기</button>
             </>) : (<>
@@ -207,10 +232,10 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
                   <b className="text-sm block">{n as string}</b><span className="text-xs text-[#3A425C]">{d as string}</span></button>))}
             </div></div>
           <div className="rounded-[14px] bg-white/70 p-3 text-sm flex gap-2 items-start"><span className="text-[#2F7A4F] font-bold">✓</span><span>올린 뒤 AI가 말씀 인용이 정확한지, 성경과 다른 표현은 없는지 확인해요.{script?.verses?.length ? ` (${script.verses.join(", ")})` : ""}</span></div>
-          {phase !== "idle" && <div className="flex flex-col gap-1.5" aria-live="polite"><div className="h-2 rounded-full bg-[#E3E7F2] overflow-hidden"><div className="h-full bg-[#5B4BD6] transition-all" style={{ width: `${phase === "save" ? 100 : pct}%` }} /></div><span className="text-xs text-[#3A425C]">{phase === "upload" ? `올리는 중 ${pct}%` : "AI에게 넘기는 중…"}</span></div>}
+          {phase !== "idle" && <div className="flex flex-col gap-1.5" aria-live="polite"><div className="h-2 rounded-full bg-[#E3E7F2] overflow-hidden"><div className="h-full bg-[#5B4BD6] transition-all" style={{ width: `${phase === "save" ? 100 : phase === "check" ? 8 : pct}%` }} /></div><span className="text-xs text-[#3A425C]">{phase === "check" ? "확인하는 중…" : phase === "shrink" ? `영상 크기 줄이는 중 ${pct}% · 이 화면을 켜 두세요` : phase === "upload" ? `올리는 중 ${pct}%` : "AI에게 넘기는 중…"}</span></div>}
           {err && <p role="alert" className="text-sm text-[#B4232C] m-0">{err}</p>}
-          <Btn disabled={!file || phase !== "idle"} onClick={go} className="h-14 text-base">준비됐어요!</Btn>
-          <span className="text-xs text-[#5A6378] text-center">로그인하지 않았다면 이메일 한 번으로 바로 이어서 할 수 있어요</span>
+          <Btn disabled={!file || phase !== "idle" || authed === false} onClick={go} className="h-14 text-base">{phase === "idle" ? "준비됐어요!" : <span className="inline-flex items-center gap-2"><span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />보내는 중</span>}</Btn>
+          <span className="text-xs text-[#5A6378] text-center">올리면 보통 2~3분 뒤 완성돼요.{credits !== null && ` 남은 영상 ${credits}편 중 1편이 쓰여요.`}</span>
         </aside>
       </div>
     </>

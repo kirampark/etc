@@ -99,7 +99,6 @@ export default function Home() {
         <span className={eyebrow}>사도행전 1:8</span>
         <Link href="/start" className="mt-1.5 h-14 px-[30px] rounded-2xl bg-[#11172A] !text-white flex items-center font-bold text-[17px]">전하고 싶은 메시지 적어보기</Link>
       </section>
-      <footer className="relative border-t border-[#DDE2EE]"><div className="max-w-[1200px] mx-auto px-6 sm:px-8 py-6 flex flex-wrap gap-4 justify-between text-sm text-[#566079]"><span>말씀 중심. 사도신경과 성경의 권위를 믿습니다.</span><span>성경 인용: 개역한글</span></div></footer>
     </div>
   );
 }

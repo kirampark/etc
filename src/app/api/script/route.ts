@@ -1,9 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { currentPack } from "@/lib/pack";
+import { overLimit } from "@/lib/limit";
 
 // 형식 + 메시지 → 대본 초안. 말씀 인용이 들어가므로 Sonnet 사용.
 export async function POST(req: Request) {
-  const { formatId, message, verse = "", targetLang = "ja", locale = "ko" } = await req.json();
+  if (await overLimit(req, "script", 30)) return Response.json({ error: "rate" }, { status: 429 });
+  const b = await req.json();
+  const formatId = String(b.formatId ?? ""), message = String(b.message ?? "").slice(0, 1000), verse = String(b.verse ?? "").slice(0, 200);
+  const targetLang = "ja", locale = "ko"; // 지금은 일본어만
   const { pack, formats } = currentPack();
   const f = formats.find((x) => x.id === formatId);
   if (!f) return Response.json({ error: "unknown format" }, { status: 400 });
