@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const client = new Anthropic();
   const res = await client.messages.create({
     model: "claude-sonnet-5-5",
-    max_tokens: 900,
+    max_tokens: 6000,
     system: `${pack.coach.systemPrompt}\n${pack.guardrails.reviewPrompt}`,
     messages: [{
       role: "user",
@@ -20,5 +20,5 @@ export async function POST(req: Request) {
   });
   const text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("");
   const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  try { return Response.json(JSON.parse(json)); } catch { return Response.json({ error: "parse", raw: text }, { status: 502 }); }
+  try { return Response.json(JSON.parse(json)); } catch { return Response.json({ error: "parse", raw: text, stop: res.stop_reason, types: res.content.map((c) => c.type) }, { status: 502 }); }
 }

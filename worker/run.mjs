@@ -18,7 +18,7 @@ async function setJob(videoId, step, status, extra = {}) {
   await sb.from("jobs").update({ status, ...extra, ...(status === "done" ? { finished_at: new Date().toISOString() } : {}) }).eq("video_id", videoId).eq("step", step);
 }
 function json(text) { return JSON.parse(text.slice(text.search(/[\[{]/), Math.max(text.lastIndexOf("}"), text.lastIndexOf("]")) + 1)); }
-async function ask(model, prompt, max = 4000) {
+async function ask(model, prompt, max = 12000) {
   const r = await ai.messages.create({ model, max_tokens: max, messages: [{ role: "user", content: prompt }] });
   return r.content.map((c) => (c.type === "text" ? c.text : "")).join("");
 }
