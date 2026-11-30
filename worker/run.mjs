@@ -124,8 +124,9 @@ async function process1(video) {
   // 6. 말씀 검수 — Sonnet
   await setJob(video.id, "review", "running");
   const notes = json(await ask("claude-sonnet-5-5",
-    `다음 기독교 쇼츠 자막을 검수해라: 성경 인용이 실제 본문과 맞는지, 이단·신비주의 표현, 다른 종교 비하가 있는지. ` +
-    `JSON: {"ok":true/false,"issues":[{"text":"","why":""}]}\n${JSON.stringify(trans)}`));
+    `다음 기독교 쇼츠 자막을 검수해라. 실제로 고쳐야 하는 문제만 골라라: 성경 본문과 다른 인용, 이단·신비주의 표현, 다른 종교 비하, 사실 오류. ` +
+    `문제가 아닌 것(정확함, 괜찮음, 선택적 제안)은 절대 넣지 마라. 각 이유는 한국어 한 문장. 없으면 빈 배열. ` +
+    `JSON: {"ok":true/false,"issues":[{"text":"자막 원문","why":"한 문장"}]}\n${JSON.stringify(trans)}`));
   await setJob(video.id, "review", "done", { log: notes });
   await sb.from("videos").update({ status: notes.ok ? "ready" : "review", output_path: outPath, review_notes: notes }).eq("id", video.id);
   fs.rmSync(dir, { recursive: true, force: true });
