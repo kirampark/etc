@@ -161,7 +161,7 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
     setPhase("check"); setErr("");
     const sb = supabaseBrowser();
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) { setErr("이메일로 로그인하고 바로 이어서 올려요…"); router.push(`/login?next=${encodeURIComponent("/make")}`); return; }
+    if (!session) { setErr("로그인하고 바로 이어서 올려요…"); router.push(`/login?next=${encodeURIComponent("/make")}`); return; }
     let up: File = file;
     const sec = await videoDuration(file).catch(() => 0);
     if (sec > MAX_SECONDS) { setPhase("idle"); setErr("3분 이하 영상만 올릴 수 있어요. 쇼츠는 1분 30초 안팎이 좋아요."); return; }
@@ -207,8 +207,8 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
             {authed === false ? (<>
               <span className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center shadow"><Orb size={22} /></span>
               <b className="text-lg">영상을 올리기 전에 로그인해 주세요</b>
-              <span className="text-sm text-[#3A425C] max-w-[340px]">만든 영상을 「내 영상」에 안전하게 보관하려고 해요. 이메일 한 번이면 돼요. 대본은 그대로 남아 있어요.</span>
-              <Btn onClick={() => router.push(`/login?next=${encodeURIComponent("/make")}`)}>이메일로 계속하기</Btn>
+              <span className="text-sm text-[#3A425C] max-w-[340px]">만든 영상을 「내 영상」에 안전하게 보관하려고 해요. 메일 확인 없이 바로 돼요. 대본은 그대로 남아 있어요.</span>
+              <Btn onClick={() => router.push(`/login?next=${encodeURIComponent("/make")}`)}>로그인하고 계속하기</Btn>
             </>) : url ? (<>
               <video src={url} controls playsInline className="max-h-[420px] rounded-[18px] bg-black fade-up" />
               <button onClick={() => input.current?.click()} className="text-sm underline underline-offset-4">다른 영상 고르기</button>

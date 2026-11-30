@@ -123,7 +123,7 @@ export default function Together() {
         <section className="glass rounded-[26px] p-5 flex flex-col gap-4 lg:sticky lg:top-24">
           <b className="text-base">함께 기도하고, 노하우 나누기</b>
           {authed === false ? (
-            <div className="rounded-[14px] bg-white/80 p-4 flex flex-col gap-2 items-start text-sm"><span>기도 제목을 올리고 함께 기도하려면 로그인해 주세요.</span><Link href="/login?next=/together"><Btn className="h-10 text-sm">이메일로 계속하기</Btn></Link></div>
+            <div className="rounded-[14px] bg-white/80 p-4 flex flex-col gap-2 items-start text-sm"><span>기도 제목을 올리고 함께 기도하려면 로그인해 주세요.</span><Link href="/login?next=/together"><Btn className="h-10 text-sm">로그인하고 계속하기</Btn></Link></div>
           ) : (
             <div className="flex flex-col gap-2">
               <div className="flex gap-1.5" role="tablist">{([["prayer", "기도 제목"], ["tip", "영상 노하우"]] as const).map(([k, n]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`h-9 px-3.5 rounded-full text-sm ${kind === k ? "bg-[#11172A] text-white" : "bg-white/70"}`}>{n}</button>)}</div>
