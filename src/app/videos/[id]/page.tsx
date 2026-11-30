@@ -25,7 +25,7 @@ function View() {
       const { data: vv } = await sb.from("videos").select("status,output_path,review_notes,script,message,dub").eq("id", id).maybeSingle();
       if (!vv) { setMissing(true); return; }
       const { data: j } = await sb.from("jobs").select("step,status").eq("video_id", id).order("created_at");
-      setV(vv as Video); setJobs(j ?? []);
+      const ORDER = Object.keys(LABEL); setV(vv as Video); setJobs((j ?? []).sort((a, b) => ORDER.indexOf(a.step) - ORDER.indexOf(b.step)));
       if (vv.output_path && !got.current) { got.current = true; const s = await sb.storage.from("out").createSignedUrl(vv.output_path, 3600 * 6); if (s.data) setUrl(s.data.signedUrl); }
       if (!["ready", "review", "published", "failed"].includes(vv.status)) t = setTimeout(tick, 4000);
     };
