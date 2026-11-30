@@ -7,15 +7,17 @@ export default function TopBar() {
   const [email, setEmail] = useState<string | null>(null);
   useEffect(() => { supabaseBrowser().auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null)).catch(() => {}); }, []);
   return (
-    <header className="sticky top-0 z-50 backdrop-blur-xl bg-[#F3F5FA]/70 border-b border-white/60">
-      <nav className="max-w-5xl mx-auto h-14 px-4 flex items-center justify-between text-[#11172A]">
-        <Link href="/" className="font-bold font-serif text-lg tracking-tight">ETC<span className="sr-only"> Every Tongue Confess</span></Link>
-        <div className="flex items-center gap-4 text-sm">
-          <Link href="/start" className="hidden sm:inline">영상 만들기</Link>
+    <header className="sticky top-0 z-50 max-w-[1200px] mx-auto px-4 sm:px-8 pt-4">
+      <div className="glass rounded-[22px] pl-5 pr-3 py-2.5 flex justify-between items-center gap-4">
+        <Link href="/" className="no-underline font-bold text-[17px]">Every Tongue Confess</Link>
+        <nav aria-label="메인" className="flex gap-5 items-center text-[15px] font-medium">
+          <Link href="/#story" className="hidden md:inline">시작한 이유</Link>
+          <Link href="/#how" className="hidden md:inline">이렇게 해요</Link>
+          <Link href="/#types" className="hidden md:inline">영상 유형</Link>
           {email ? <Link href="/me">내 영상</Link> : <Link href="/login">로그인</Link>}
-          <Link href="/start" className="h-9 px-4 rounded-full bg-[#11172A] text-white font-bold flex items-center">무료로 시작</Link>
-        </div>
-      </nav>
+          <Link href="/start" className="h-11 px-[18px] rounded-[14px] bg-[#11172A] !text-white flex items-center">무료로 시작</Link>
+        </nav>
+      </div>
     </header>
   );
 }
