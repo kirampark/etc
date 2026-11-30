@@ -3,7 +3,7 @@ import { currentPack } from "@/lib/pack";
 
 // 형식 + 메시지 → 대본 초안. 말씀 인용이 들어가므로 Sonnet 사용.
 export async function POST(req: Request) {
-  const { formatId, message, locale = "ko" } = await req.json();
+  const { formatId, message, verse = "", targetLang = "ja", locale = "ko" } = await req.json();
   const { pack, formats } = currentPack();
   const f = formats.find((x) => x.id === formatId);
   if (!f) return Response.json({ error: "unknown format" }, { status: 400 });
@@ -15,7 +15,10 @@ export async function POST(req: Request) {
     messages: [{
       role: "user",
       content: `형식: ${f.name[locale as "ko"]}\n뼈대: ${f.scriptSkeleton.join(" → ")}\n길이: ${f.durationSec[0]}~${f.durationSec[1]}초\n전하고 싶은 메시지: ${message}\n마무리 문구: ${f.endingCta[locale as "ko"]}\n` +
-        `말하듯 자연스러운 ${locale} 대본을 뼈대 순서대로 써줘. 성경 구절은 장절과 함께 정확히. JSON으로만: {"title":"","lines":[{"part":"","text":""}],"verses":[""]}`,
+        (verse ? `관련 말씀: ${verse}\n` : "") +
+        `말하듯 자연스러운 ${locale} 대본을 뼈대 순서대로, 한 줄에 한 호흡씩 6~9줄로 써줘. 사용자가 말하지 않은 구체적 사실(숫자, 사람, 사건)은 지어내지 말고 일반적으로 표현해. ` +
+        `성경 구절은 개역한글 본문 그대로. 각 줄에 ${targetLang} 번역(성경은 口語訳, 쉬운 가나 위주)도 붙여. ` +
+        `JSON으로만: {"title":"","seconds":45,"lines":[{"part":"뼈대 이름","text":"","tr":""}],"verses":["장절"],"tip":"촬영 팁 한 문장"}`,
     }],
   });
   const text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("");

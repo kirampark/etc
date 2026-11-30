@@ -10,11 +10,11 @@ export async function POST(req: Request) {
   const admin = createClient(SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY || "");
   const { data: { user } } = await admin.auth.getUser(token);
   if (!user) return Response.json({ error: "login" }, { status: 401 });
-  const { formatId, message, script, rawPath } = await req.json();
+  const { formatId, message, script, rawPath, dub = true } = await req.json();
   const { pack } = currentPack();
   const { data: v, error } = await admin.from("videos").insert({
     owner_id: user.id, pack_id: pack.id, format_id: formatId, message, script, raw_path: rawPath,
-    target_lang: "ja", status: "uploaded_raw",
+    target_lang: "ja", dub, status: "uploaded_raw",
   }).select("id").single();
   if (error || !v) return Response.json({ error: error?.message }, { status: 500 });
   await admin.from("jobs").insert(STEPS.map((step) => ({ video_id: v.id, step })));

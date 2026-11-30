@@ -64,7 +64,10 @@ async function process1(video) {
     `원문의 뜻을 바꾸거나 순화하지 마라. JSON 문자열 배열로만.\n${JSON.stringify(seg.map((x) => x.text))}`));
   await setJob(video.id, "translate", "done");
 
+  if (video.dub === false) { await setJob(video.id, "dub", "done", { log: { skipped: true } }); }
   // 4. 내 목소리로 더빙 — 원본 음성으로 즉석 복제 후 문장별 합성, 원래 길이에 맞춤
+  const parts = [];
+  if (video.dub !== false) {
   await setJob(video.id, "dub", "running");
   const sample = path.join(dir, "sample.mp3");
   ff(["-i", raw, "-t", "90", "-vn", "-ac", "1", sample]);
@@ -73,7 +76,6 @@ async function process1(video) {
   const vr = await fetch("https://api.elevenlabs.io/v1/voices/add", { method: "POST", headers: { "xi-api-key": XI }, body: vf });
   if (!vr.ok) throw new Error("clone " + vr.status);
   const { voice_id } = await vr.json();
-  const parts = [];
   for (let i = 0; i < seg.length; i++) {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice_id}?output_format=mp3_44100_128`, {
       method: "POST", headers: { "xi-api-key": XI, "content-type": "application/json" },
@@ -88,13 +90,15 @@ async function process1(video) {
   }
   await fetch(`https://api.elevenlabs.io/v1/voices/${voice_id}`, { method: "DELETE", headers: { "xi-api-key": XI } });
   await setJob(video.id, "dub", "done");
+  }
 
   // 5. 렌더 — 구간 잘라 붙이기, 배속, 손 가리는 확대, 일본어 자막
   await setJob(video.id, "render", "running");
   const crop = rules.cropHideHands ? "crop=iw*0.72:ih*0.72:(iw-iw*0.72)/2:0," : "";
   const clips = seg.map((s, i) => {
     const c = path.join(dir, `c${i}.mp4`);
-    ff(["-ss", String(s.s), "-to", String(s.e), "-i", raw, "-i", parts[i], "-map", "0:v", "-map", "1:a",
+    const audio = parts[i] ? ["-i", parts[i], "-map", "0:v", "-map", "1:a"] : ["-map", "0:v", "-map", "0:a", "-af", `atempo=${rules.speed}`];
+    ff(["-ss", String(s.s), "-to", String(s.e), "-i", raw, ...audio,
       "-vf", `setpts=PTS/${rules.speed},${crop}scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30`,
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-shortest", c]);
     return c;
