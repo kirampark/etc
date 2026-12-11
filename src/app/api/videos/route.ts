@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL } from "@/lib/supabase";
 import { currentPack } from "@/lib/pack";
+import { trigger } from "@/lib/pipeline";
 
 const STEPS = ["transcribe", "cut", "translate", "dub", "render", "review"];
 
@@ -20,9 +21,10 @@ export async function POST(req: Request) {
   await admin.from("profiles").update({ credits: prof.credits - 1 }).eq("id", user.id);
   const { data: v, error } = await admin.from("videos").insert({
     owner_id: user.id, pack_id: pack.id, format_id: formatId, message, script, raw_path: rawPath,
-    target_lang: "ja", dub, status: "uploaded_raw",
+    target_lang: "ja", dub, status: "processing", // 클라우드(Vercel)에서 바로 편집 시작
   }).select("id").single();
   if (error || !v) return Response.json({ error: error?.message }, { status: 500 });
   await admin.from("jobs").insert(STEPS.map((step) => ({ video_id: v.id, step })));
+  await trigger(new URL(req.url).origin, v.id, "prep");
   return Response.json({ id: v.id });
 }

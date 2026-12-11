@@ -21,13 +21,22 @@ function View() {
   useEffect(() => {
     const sb = supabaseBrowser();
     let t: ReturnType<typeof setTimeout>;
+    let lastKick = Date.now();
     const tick = async () => {
       const { data: vv } = await sb.from("videos").select("status,output_path,review_notes,script,message,dub").eq("id", id).maybeSingle();
       if (!vv) { setMissing(true); return; }
       const { data: j } = await sb.from("jobs").select("step,status").eq("video_id", id).order("created_at");
       const ORDER = Object.keys(LABEL); setV(vv as Video); setJobs((j ?? []).sort((a, b) => ORDER.indexOf(a.step) - ORDER.indexOf(b.step)));
       if (vv.output_path && !got.current) { got.current = true; const s = await sb.storage.from("out").createSignedUrl(vv.output_path, 3600 * 6); if (s.data) setUrl(s.data.signedUrl); }
-      if (!["ready", "review", "published", "failed"].includes(vv.status)) t = setTimeout(tick, 4000);
+      if (!["ready", "review", "published", "failed"].includes(vv.status)) {
+        // 30초마다 멈춘 단계가 있으면 다시 깨우기
+        if (Date.now() - lastKick > 30000) {
+          lastKick = Date.now();
+          const { data: { session } } = await sb.auth.getSession();
+          if (session) fetch("/api/kick", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ id }) }).catch(() => {});
+        }
+        t = setTimeout(tick, 4000);
+      }
     };
     tick(); return () => clearTimeout(t);
   }, [id]);
@@ -41,14 +50,6 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
   const n = jobs.filter((j) => j.status === "done").length, total = jobs.length || 6;
   const running = jobs.find((j) => j.status === "running");
   const waiting = jobs.length > 0 && jobs.every((j) => j.status === "queued");
-  const [asleep, setAsleep] = useState(false);
-  useEffect(() => {
-    if (!waiting) { setAsleep(false); return; }
-    supabaseBrowser().from("worker_status").select("seen_at").order("seen_at", { ascending: false }).limit(1).then(({ data }) => {
-      const t = data?.[0]?.seen_at ? new Date(data[0].seen_at).getTime() : 0;
-      setAsleep(t > 0 && Date.now() - t > 3 * 60 * 1000); // 신호 기록이 아예 없으면(구버전 워커) 표시 안 함
-    });
-  }, [waiting]);
   return (
     <Shell step={5}>
       <div className="grid lg:grid-cols-[1fr_400px] gap-5 items-start">
@@ -68,7 +69,7 @@ function Making({ jobs, failed }: { jobs: Job[]; failed: boolean }) {
             })}
           </ol>
           {failed && <div role="alert" className="flex flex-col gap-2 rounded-[14px] bg-[#FDECEC] p-3.5 text-sm text-[#8A1C23]"><span>영상을 다듬다가 멈췄어요. 사용한 1편은 돌려드렸어요.</span><Link href="/start" className="font-bold underline underline-offset-4">다시 만들기</Link></div>}
-          {!failed && asleep && <div className="flex items-center gap-2 rounded-[14px] bg-[#FFF5E6] p-3.5 text-sm text-[#5C4210]"><Orb size={14} />편집기가 잠시 쉬고 있어요. 다시 켜지면 순서대로 바로 시작해요.</div>}
+
           <span className="text-xs text-[#5A6378]">이 화면을 닫아도 계속 만들어요. 나중에 「내 영상」에서 확인할 수 있어요.</span>
         </section>
         <aside className="glass rounded-[26px] p-5 sm:p-6 flex flex-col gap-3 lg:sticky lg:top-24">
