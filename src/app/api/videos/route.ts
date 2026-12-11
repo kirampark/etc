@@ -18,6 +18,9 @@ export async function POST(req: Request) {
   if (!prof || prof.credits <= 0) return Response.json({ error: "no_credits" }, { status: 402 });
   const { count } = await admin.from("videos").select("id", { count: "exact", head: true }).eq("owner_id", user.id).gte("created_at", new Date(Date.now() - 864e5).toISOString());
   if ((count ?? 0) >= 5) return Response.json({ error: "daily_limit" }, { status: 429 });
+  // 전체 하루 한도 (AI 비용 안전장치). 넘으면 내일 다시
+  const { count: all } = await admin.from("videos").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 864e5).toISOString());
+  if ((all ?? 0) >= Number(process.env.ETC_DAILY_CAP || 150)) return Response.json({ error: "busy" }, { status: 503 });
   await admin.from("profiles").update({ credits: prof.credits - 1 }).eq("id", user.id);
   const { data: v, error } = await admin.from("videos").insert({
     owner_id: user.id, pack_id: pack.id, format_id: formatId, message, script, raw_path: rawPath,

@@ -165,7 +165,9 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
     let up: File = file;
     const sec = await videoDuration(file).catch(() => 0);
     if (sec > MAX_SECONDS) { setPhase("idle"); setErr("3분 이하 영상만 올릴 수 있어요. 쇼츠는 1분 30초 안팎이 좋아요."); return; }
-    if (file.size > UPLOAD_LIMIT) {
+    // 테스트용: sessionStorage etc-test-limit 로 줄이기 기준을 낮춰 볼 수 있음
+    const limit = Number(sessionStorage.getItem("etc-test-limit")) || UPLOAD_LIMIT;
+    if (file.size > limit) {
       if (!canShrink()) { setPhase("idle"); setErr("영상이 너무 커요(48MB 넘음). 휴대폰 카메라 설정을 1080p로 바꿔 다시 찍거나, 크롬에서 올려 주세요."); return; }
       try { setPhase("shrink"); setPct(0); track("shrink_start", { mb: Math.round(file.size / 1e6) }); up = await shrinkVideo(file, setPct); }
       catch { setPhase("idle"); setErr("영상을 줄이지 못했어요. 크롬에서 다시 시도해 주세요."); return; }
@@ -191,6 +193,7 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
       const j = await r.json();
       if (j.error === "no_credits") { setPhase("idle"); setErr("무료 영상을 모두 사용했어요. 요금 화면에서 알림을 신청해 주세요."); return; }
       if (j.error === "daily_limit") { setPhase("idle"); setErr("하루에 5편까지 만들 수 있어요. 내일 다시 올려 주세요."); return; }
+      if (j.error === "busy") { setPhase("idle"); setErr("오늘 만들 수 있는 영상이 모두 찼어요. 내일 다시 올려 주세요. 사용한 편수는 그대로예요."); return; }
       if (!j.id) throw new Error(j.error);
       setFlow({ script: undefined, rec: undefined, stage: undefined }); track("upload_done", { dub });
       onDone(j.id);
