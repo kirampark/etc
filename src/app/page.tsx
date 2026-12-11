@@ -37,7 +37,7 @@ export default function Home() {
       <section id="story" className="relative max-w-[1200px] mx-auto px-6 sm:px-8 pt-10 pb-20 scroll-mt-24">
         <div className="glass rounded-[32px] p-7 sm:p-11 flex flex-wrap gap-11 items-start">
           <div className="flex-[0_1_300px] min-w-0 flex flex-col gap-3.5">
-            <div role="img" aria-label="Tony" className="w-full aspect-[4/5] rounded-3xl bg-gradient-to-br from-[#DCE2F2] to-[#E4D9FF] flex items-end p-4 font-gloock text-5xl text-[#5B4BD6]/40">T</div>
+            <img src="/tony.jpg" alt="토니 — 일본어 쇼츠를 직접 찍는 모습" width={720} height={900} className="w-full aspect-[4/5] object-cover rounded-3xl" />
             <div className="flex flex-col gap-0.5"><b className="text-[17px]">박기람 (Tony)</b><span className="text-sm text-[#4A5268]">만든 사람 · 일본어 쇼츠 채널 「トニバイ」 운영</span></div>
           </div>
           <div className="flex-[1_1_520px] min-w-0 flex flex-col gap-4.5">
@@ -50,8 +50,8 @@ export default function Home() {
               <p className="m-0">저는 말을 잘하는 사람도, 이야기를 재밌게 짜는 사람도 아니에요. 그래도 해냈다면, 믿음이 있는 누구라도 할 수 있어요.</p>
             </div>
             <div className="grid grid-cols-2 gap-3 max-w-[360px]">
-              <div className="rounded-[18px] bg-white/75 p-4"><div className="font-gloock text-[32px]">2주</div><div className="text-[13px] text-[#4A5268]">시작한 지</div></div>
-              <div className="rounded-[18px] bg-white/75 p-4"><div className="font-gloock text-[32px]">9편</div><div className="text-[13px] text-[#4A5268]">올린 일본어 쇼츠</div></div>
+              <div className="rounded-[18px] bg-white/75 p-4"><div className="font-gloock text-[32px]">2026.11</div><div className="text-[13px] text-[#4A5268]">채널을 시작했어요</div></div>
+              <div className="rounded-[18px] bg-white/75 p-4"><div className="font-gloock text-[32px]">9편+</div><div className="text-[13px] text-[#4A5268]">올린 일본어 쇼츠</div></div>
             </div>
             <div className="rounded-[20px] bg-[#11172A] text-white px-6 py-[22px] flex flex-col gap-1.5">
               <span className="text-[13px] text-[#C7CCDD]">제 바람은 이거예요</span>

@@ -5,7 +5,7 @@ import { Shell, Head, Btn, Orb, Dots } from "@/components/Flow";
 import { currentPack } from "@/lib/pack";
 import { supabaseBrowser } from "@/lib/supabase";
 import { getFlow, setFlow, type Flow, type Script } from "@/lib/flow";
-import { shrinkVideo, canShrink, videoDuration, UPLOAD_LIMIT, MAX_SECONDS } from "@/lib/shrink";
+import { shrinkVideo, primeShrink, canShrink, videoDuration, UPLOAD_LIMIT, MAX_SECONDS } from "@/lib/shrink";
 import { track } from "@/lib/track";
 
 type Stage = "script" | "make" | "prepare";
@@ -158,6 +158,9 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
 
   async function go() {
     if (!file) return;
+    // 줄여야 하는 큰 영상은 버튼을 누른 이 순간에 미리 열어 둠 (아이폰에서 소리 재생이 막히지 않게)
+    const limit = Number(sessionStorage.getItem("etc-test-limit")) || UPLOAD_LIMIT; // 테스트용 기준 낮추기
+    const primed = file.size > limit && canShrink() ? primeShrink(file) : undefined;
     setPhase("check"); setErr("");
     const sb = supabaseBrowser();
     const { data: { session } } = await sb.auth.getSession();
@@ -165,12 +168,10 @@ function PrepareStage({ script, formatId, message, onBack, onDone }: { script: S
     let up: File = file;
     const sec = await videoDuration(file).catch(() => 0);
     if (sec > MAX_SECONDS) { setPhase("idle"); setErr("3분 이하 영상만 올릴 수 있어요. 쇼츠는 1분 30초 안팎이 좋아요."); return; }
-    // 테스트용: sessionStorage etc-test-limit 로 줄이기 기준을 낮춰 볼 수 있음
-    const limit = Number(sessionStorage.getItem("etc-test-limit")) || UPLOAD_LIMIT;
     if (file.size > limit) {
       if (!canShrink()) { setPhase("idle"); setErr("영상이 너무 커요(48MB 넘음). 휴대폰 카메라 설정을 1080p로 바꿔 다시 찍거나, 크롬에서 올려 주세요."); return; }
-      try { setPhase("shrink"); setPct(0); track("shrink_start", { mb: Math.round(file.size / 1e6) }); up = await shrinkVideo(file, setPct); }
-      catch { setPhase("idle"); setErr("영상을 줄이지 못했어요. 크롬에서 다시 시도해 주세요."); return; }
+      try { setPhase("shrink"); setPct(0); track("shrink_start", { mb: Math.round(file.size / 1e6) }); up = await shrinkVideo(file, setPct, primed); }
+      catch { setPhase("idle"); setErr("영상을 줄이지 못했어요. 이 화면을 켜 둔 채로 다시 눌러 주세요."); return; }
       if (up.size > UPLOAD_LIMIT) { setPhase("idle"); setErr("영상이 아직 너무 커요. 더 짧게 찍어 주세요."); return; }
     }
     setPhase("upload"); setPct(0); track("upload_start", { dub });
