@@ -204,6 +204,17 @@ async function review(v: Video) {
   // 원본·작업 파일 정리 (저장 공간 아끼기)
   const rm = [v.raw_path, v.subs?.samplePath, v.subs?.dubPath].filter(Boolean) as string[];
   await admin().storage.from("raw").remove(rm);
+  await expireOld();
+}
+
+// 완성 영상은 30일 보관 후 지움 (무료 저장 공간 1GB 대응). 영상 하나 끝날 때마다 몇 개씩 정리
+export const KEEP_DAYS = 30;
+async function expireOld() {
+  const db = admin();
+  const { data: old } = await db.from("videos").select("id,output_path").not("output_path", "is", null).lt("created_at", new Date(Date.now() - KEEP_DAYS * 864e5).toISOString()).limit(20);
+  if (!old?.length) return;
+  await db.storage.from("out").remove(old.map((o) => o.output_path as string));
+  await db.from("videos").update({ output_path: null }).in("id", old.map((o) => o.id));
 }
 
 // 실패하면 영상은 실패로, 쓴 1편은 돌려줌

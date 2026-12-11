@@ -42,7 +42,9 @@ function View() {
   }, [id]);
 
   if (missing) return <Shell><div className="glass rounded-[26px] p-8 text-center flex flex-col gap-3 items-center"><b className="text-lg">영상을 찾을 수 없어요</b><span className="text-sm text-[#3A425C]">로그인한 계정의 영상만 볼 수 있어요.</span><Link href="/login" className="underline">로그인</Link></div></Shell>;
-  const done = v && ["ready", "review", "published"].includes(v.status) && url;
+  const finished = v && ["ready", "review", "published"].includes(v.status);
+  if (finished && !v.output_path) return <Shell><div className="glass rounded-[26px] p-8 text-center flex flex-col gap-3 items-center"><b className="text-lg">보관 기간(30일)이 지나 영상을 지웠어요</b><span className="text-sm text-[#3A425C]">완성 영상은 30일 동안 보관해요. 같은 이야기로 다시 만들 수 있어요.</span><Link href="/start" className="underline">새로 만들기</Link></div></Shell>;
+  const done = finished && url;
   return done ? <Result id={id} v={v!} url={url} /> : <Making jobs={jobs.filter((j) => !(v?.dub === false && j.step === "dub"))} failed={v?.status === "failed"} />;
 }
 
@@ -91,7 +93,7 @@ function Result({ id, v, url }: { id: string; v: Video; url: string }) {
       <div className="grid lg:grid-cols-[minmax(0,380px)_1fr] gap-5 items-start">
         <div className="flex flex-col gap-3 items-center">
           <video src={url} controls playsInline className="w-full max-w-[360px] aspect-[9/16] rounded-[26px] bg-black shadow-2xl pop" />
-          <a href={`${url}&download=etc.mp4`} onClick={() => track("download_click")} className="text-sm underline underline-offset-4">영상 내려받기</a>
+          <a href={`${url}&download=etc.mp4`} onClick={() => track("download_click")} className="text-sm underline underline-offset-4">영상 내려받기</a><span className="text-xs text-[#5A6378]">완성 영상은 30일 동안 보관돼요. 꼭 내려받아 두세요.</span>
         </div>
         <div className="flex flex-col gap-4">
           <section className="rounded-[26px] bg-[#11172A] text-white p-6 relative overflow-hidden pop">
